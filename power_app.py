@@ -91,7 +91,7 @@ DEFAULT_COLOR = "#B0B0B0"   # used by .get() for any fuel not in the dictionary
 
 RENEWABLES = ["Solar", "Wind", "Hydro", "Biomass", "Geothermal", "Wave and Tidal"]
 FOSSILS = ["Coal", "Gas", "Oil"]
-
+# AI-GENERATED (Claude) - load_data(); my edits inside are marked "My change" or #[INPUT_CHECK]
 @st.cache_data
 def load_data(path=DATA_PATH):
     df = pd.read_csv(path)
@@ -373,7 +373,9 @@ except ValueError as err:
     st.error(f"{DATA_PATH} is not in the expected format ({err}).")
     st.stop()
 
-# ---------------- sidebar navigation ----------------
+# ============================================================
+# AI-GENERATED (Claude) - Sidebar navigation: one radio button picks the page
+# ============================================================
 st.sidebar.title("Power Plant Explorer")
 page = st.sidebar.radio("Go to", ["Home", "Energy Mix", "Largest Plants",
                                   "Utilization", "Map"])
@@ -455,7 +457,14 @@ if page == "Home":
                f"big assets: {n_large:,} of the {len(df):,} plants are 100 MW or more.")
 
     st.subheader("Read this first")
-    # My change: these numbers were typed in; now they come from the data
+
+    # AI original (only these two bullets had typed-in numbers):
+    #     "- **Overseas plants are included:** France has 67 plants outside mainland Europe "
+    #     "(e.g., Guadeloupe, Martinique, Réunion, French Guiana) and the UK has 1 (Cayman Islands).\n"
+    #     "- **Coverage of small renewables is incomplete.** This dataset lists 5.1 GW of "
+    #     "wind and 6.8 GW of solar for Germany, while Fraunhofer ISE reports about 59 GW of wind "
+    # My change: these numbers (67, 1, 5.1, 6.8) were typed in; now count_overseas() and a
+    # loop over Germany's plants compute them, so the caution always matches the CSV.
     n_fr_overseas = count_overseas(df, "France")
     n_uk_overseas = count_overseas(df, "United Kingdom")
     de_wind_mw = 0
@@ -466,6 +475,7 @@ if page == "Home":
         elif row["primary_fuel"] == "Solar":
             de_solar_mw = de_solar_mw + row["capacity_mw"]
     st.markdown(
+
         "- **Capacity is not output.** MW is the most a plant *can* produce, not what it "
         "actually produces. A 100 MW solar farm produces far less in a year than a 100 MW "
         "nuclear plant.\n"
@@ -544,9 +554,10 @@ elif page == "Energy Mix":
                    "produces. Nuclear is low-carbon but not renewable, so it is in neither "
                    "share. Waste, Storage, Cogeneration, and Other are also excluded "
                    "from both, so the two shares can add up to less than 100%.")
+        # AI original:
+        # st.caption(f"Shares cover only the {len(subset):,} plants in {country} of at least {min_mw:,} MW.")
         # My change: plant_count() so one plant reads "1 plant", not "1 plants"
         st.caption(f"Shares cover only the {plant_count(len(subset))} in {country} of at least {min_mw:,} MW.")
-
         # ============================================================
         # #[LOOP_VS_PANDAS] - Method: AUGMENT (my code, not AI-generated)
         # Question: how many MW of each fuel does this country have?
@@ -615,6 +626,11 @@ elif page == "Largest Plants":
     fuels = st.multiselect("Fuels to include", all_fuels, default=["Solar", "Wind"])
     top_n = st.slider("How many plants to show", 5, 25, 10)
 
+    # AI original:
+    # if not countries or not fuels:
+    #     st.info("Pick at least one country and at least one fuel to see the largest plants.")
+    # else:
+    #     top = get_top_plants(df, countries, fuels, n=top_n)
     # My change: get_top_plants() moved above the if, so an empty result gets its own
     # message (e.g. Geothermal with only countries that have none) instead of an empty chart
     top = get_top_plants(df, countries, fuels, n=top_n)
@@ -624,6 +640,8 @@ elif page == "Largest Plants":
         st.warning("None of the selected countries have plants of the selected fuels. "
                    "Try adding countries or fuels.")
     else:
+        # AI original:
+        # st.subheader(f"Top {len(top)} plants by installed capacity")
         # My change: plant_count() so one plant reads "Top 1 plant", not "Top 1 plants"
         st.subheader(f"Top {plant_count(len(top))} by installed capacity")
         table = top[["name", "country", "primary_fuel", "capacity_mw"]].rename(
@@ -668,6 +686,9 @@ elif page == "Largest Plants":
         st.caption("Ranked by installed capacity (MW), the most a plant can produce at "
                    "once. A large plant is not necessarily the most productive: see the "
                    "Utilization page.")
+        # AI original:
+        # st.caption("Hydro is left out by default because large dams (up to 8,535 MW) "
+        #            "would take every spot. Add it to compare.")
         # My change: the largest dam's size comes from the data instead of being typed in
         max_hydro = df[df["primary_fuel"] == "Hydro"]["capacity_mw"].max()
         st.caption(f"Hydro is left out by default because large dams (up to {max_hydro:,.0f} MW) "
@@ -702,7 +723,8 @@ elif page == "Utilization":
     no_data = [f for f in country_fuels if f not in table.index]
     if no_data:
         st.caption("No generation estimates (left out of the table): " + ", ".join(no_data))
-    # My change: Brazil's 12 waste plants are estimated at exactly 0%, a data gap, not real output
+    # My addition: Brazil's 12 waste plants are estimated at exactly 0%, a data gap, not real
+    # output. The AI's table showed 0.0% with no note, as if it were real.
     zero_fuels = [f for f in table.index if table.loc[f, "cf"] == 0]
     if zero_fuels:
         st.caption("Estimated at 0% (treat as missing data, not real output): " + ", ".join(zero_fuels))
@@ -718,6 +740,9 @@ elif page == "Utilization":
         st.info(f"There is no capacity factor data for {fuel} in {country}. The source "
                 "dataset has no generation estimates for this fuel (marked NO-ESTIMATION), "
                 "so its utilization can't be calculated.")
+    # AI original: no branches here, so both cases fell into the "same value" elif below and
+    # read wrong, e.g. "All 1 Solar plants ... one country-wide average" and
+    # "All 12 Waste plants ... given the same estimated capacity factor (0.0%)".
     # My change: added two cases the AI's message described wrong
     # (1 plant is not a "country-wide average"; all zeros is missing data, not real output)
     elif len(values) == 1:
@@ -781,6 +806,11 @@ elif page == "Utilization":
             else:
                 st.error("My loop and pandas results don't match.")
 
+    # AI original:
+    # st.caption("Caution: generation values are 2017 *estimates* from a model, not measured "
+    #            "output. For most fuels in most countries the model gives every plant the same "
+    #            "country-wide average, so Median, Average, and Max match. 3,733 of 3,740 solar "
+    #            "estimates do not account for plant age.")
     # My change: the solar counts (3,733 of 3,740) were typed in; now they come from the
     # source's estimate notes, and the sentence is skipped if the CSV lacks that column
     n_no_age, n_solar = solar_age_counts()
@@ -829,6 +859,7 @@ elif page == "Map":
             # AI original:
             # view = pdk.ViewState(latitude=all_in_country["latitude"].mean(),
             #                      longitude=all_in_country["longitude"].mean(),
+           #                      zoom=COUNTRY_ZOOM.get(country, 4))
             # My change: median, because France's 67 overseas plants pulled the mean ~1 degree south
             view = pdk.ViewState(latitude=all_in_country["latitude"].median(),
                                  longitude=all_in_country["longitude"].median(),
@@ -850,6 +881,7 @@ elif page == "Map":
             # pydeck this is plain text, so it sends the word pixels unchanged. The
             # min/max limits keep every dot between 2 and 35 px in radius, whatever happens.
             # ============================================================
+            # AI original (Map fix 1): radius_min_pixels=2, radius_max_pixels=15
             # My change: radius_max_pixels 15 -> 35 to go with the new plant_radius scale,
             # so the cap is only a safety limit and never flattens the largest plants.
             layer = pdk.Layer("ScatterplotLayer", data=points,
@@ -873,6 +905,10 @@ elif page == "Map":
                       f'{f} ({counts.get(f, 0):,})' for f in fuels]
             st.markdown("&nbsp;&nbsp;&nbsp;".join(legend), unsafe_allow_html=True)
 
+            # AI original:
+            # st.caption(f"Showing {len(points):,} plants. Dots are placed at plant locations "
+            #            "from the source data and sized by installed capacity (MW), not by "
+            #            "actual output. Hover over a dot for details.")
             # My change: plant_count() so one plant reads "1 plant", not "1 plants"
             st.caption(f"Showing {plant_count(len(points))}. Dots are placed at plant locations "
                        "from the source data and sized by installed capacity (MW), not by "

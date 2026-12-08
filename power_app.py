@@ -15,12 +15,12 @@ factors (actual output vs maximum possible output) by fuel. The Map shows where
 plants of the selected fuels are and how big they are.
 
 LLM used:    Claude (Anthropic). AI-generated features and helpers are labeled
-             "AI-GENERATED (Claude)". Skill-tagged blocks (#[...]) carry no AI label:
-             each one's Method line says how I worked with the code (IDENTIFY & EXPLAIN,
+             "AI-GENERATED (Claude)". I chose and labeled every skill tag (#[...]) myself;
+             each one's Method line says how I worked with the AI's code (IDENTIFY & EXPLAIN,
              AUGMENT, REVISE, REWRITE). Where I changed AI code, the AI original is
              commented out directly above my version with a "My change:" note explaining why.
 
-             References:
+ References:
 - World Resources Institute, Global Power Plant Database v1.3.0 (data source and
   estimated_generation_note columns): https://datasets.wri.org/dataset/globalpowerplantdatabase
 - Streamlit docs (st.slider, st.multiselect, st.pydeck_chart, st.cache_data): https://docs.streamlit.io
@@ -859,7 +859,7 @@ elif page == "Map":
             # AI original:
             # view = pdk.ViewState(latitude=all_in_country["latitude"].mean(),
             #                      longitude=all_in_country["longitude"].mean(),
-           #                      zoom=COUNTRY_ZOOM.get(country, 4))
+            #                      zoom=COUNTRY_ZOOM.get(country, 4))
             # My change: median, because France's 67 overseas plants pulled the mean ~1 degree south
             view = pdk.ViewState(latitude=all_in_country["latitude"].median(),
                                  longitude=all_in_country["longitude"].median(),

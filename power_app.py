@@ -28,8 +28,8 @@ LLM used:    Claude (Anthropic). AI-generated features and helpers are labeled
 - pandas docs (groupby, pivot_table, isin): https://pandas.pydata.org/docs
 - matplotlib docs (bar, barh, hist): https://matplotlib.org/stable
 - pydeck ScatterplotLayer docs: https://deckgl.readthedocs.io
-- Fraunhofer ISE, Net Public Electricity Generation in Germany in 2018 (Home page caution):
-  https://www.energie.fraunhofer.de/content/dam/energie/en/documents/01_PDF_PR/Dokumente_PR_2019/190102_ise_Stromerzeugung_2018_2_en.pdf
+
+
 
 Skill tags (search the file for #[ to find each one):
   #[DICT_DRIVEN]     IDENTIFY & EXPLAIN  FUEL_COLORS drives every chart, map dot and legend
@@ -488,10 +488,10 @@ if page == "Home":
         "Geothermal, and Wave and Tidal are left out of the Utilization page.\n"
         f"- **Overseas plants are included:** France has {plant_count(n_fr_overseas)} outside mainland Europe "
         f"(e.g., Guadeloupe, Martinique, Réunion, French Guiana) and the UK has {n_uk_overseas:,} (Cayman Islands).\n"
-        f"- **Coverage of small renewables is incomplete.** This dataset lists {de_wind_mw / 1000:.1f} GW of "
-        f"wind and {de_solar_mw / 1000:.1f} GW of solar for Germany, while Fraunhofer ISE reports about 59 GW of wind "
-        "and 45.5 GW of solar installed by late 2018. Germany's low renewable share here "
-        "reflects missing data, not Germany's real grid. Other countries may be undercounted too.")
+        f"- **Coverage of small renewables may be incomplete.** This dataset lists only {de_wind_mw / 1000:.1f} GW of "
+        f"wind and {de_solar_mw / 1000:.1f} GW of solar for Germany. Small rooftop and community projects may be "
+        "missing from this database, so treat Germany's low renewable share with caution. "
+        "Other countries may be undercounted too.")
 
 elif page == "Energy Mix":
     # ============================================================

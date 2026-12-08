@@ -48,20 +48,20 @@ import math
 
 # ============================================================
 # #[DEPLOY] - Method: REVISE
-# How I deployed: power_app.py, power_plants_6_countries.csv, and requirements.txt
+# How I deployed: power_power_app.py, power_plants_6_countries.csv, and requirements.txt
 # (streamlit, pandas, matplotlib, pydeck) sit in the root of one GitHub repo, and
-# Streamlit Community Cloud runs app.py from that repo. Cloud installs only what
+# Streamlit Community Cloud runs power_app.py from that repo. Cloud installs only what
 # requirements.txt lists, so every third-party import above must be in that file
 # (math is built into Python, so it is not listed).
 # Before: the AI pointed DATA_PATH to a "data/" subfolder.
-# After: DATA_PATH is just the file name, because the CSV sits next to app.py.
+# After: DATA_PATH is just the file name, because the CSV sits next to power_app.py.
 # Why: the repo has no data/ folder, so on Cloud the AI's path raised FileNotFoundError
 # every time. A plain relative path works on my laptop and on Cloud, and the
 # INPUT_CHECK block below shows a readable message if the CSV is ever missing.
 # ============================================================
 # AI original:
 # DATA_PATH = "data/power_plants_6_countries.csv"
-# My change: CSV is saved in the same folder as app.py (the repo root on Streamlit Cloud)
+# My change: CSV is saved in the same folder as power_app.py (the repo root on Streamlit Cloud)
 DATA_PATH = "power_plants_6_countries.csv"
 
 st.set_page_config(page_title="Power Plant Explorer", layout="wide")
@@ -364,7 +364,7 @@ def country_picker(data, key, label="Choose a country"):
 try:
     df = load_data()
 except FileNotFoundError:
-    st.error(f"Could not find {DATA_PATH}. Make sure the CSV is in the same folder as app.py.")
+    st.error(f"Could not find {DATA_PATH}. Make sure the CSV is in the same folder as power_app.py.")
     st.stop()
 except pd.errors.EmptyDataError:
     st.error(f"{DATA_PATH} is empty. Download the dataset again.")

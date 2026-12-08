@@ -1,39 +1,87 @@
 """
-TODO (student): replace this docstring with your own before submitting.
-Required: name, section, dataset, app URL, short description, LLM(s) used, other references.
-"""
+Name:        Brian McSweeney
+Section:     CS230-6
+Data:        Global Power Plant Database (World Resources Institute), filtered to six
+             countries: Brazil, Canada, France, Germany, India, United Kingdom
+             (power_plants_6_countries.csv)
+URL:        https://gridscope-mcsweeney.streamlit.app/
 
-# ============================================================
-# AI-GENERATED (Claude) - Feature 1: data loading + page navigation
-# Review every line before keeping it. If you change something,
-# keep this original commented out directly above your version.
-# ============================================================
+Description:
+This app helps a renewable-energy infrastructure investor compare six countries'
+power plant bases. The Home page sets up the question and data cautions. Energy
+Mix shows each country's renewable vs fossil share of installed capacity. Largest
+Plants ranks the biggest assets by fuel and country. Utilization compares capacity
+factors (actual output vs maximum possible output) by fuel. The Map shows where
+plants of the selected fuels are and how big they are.
+
+LLM used:    Claude (Anthropic). AI-generated features and helpers are labeled
+             "AI-GENERATED (Claude)". Skill-tagged blocks (#[...]) carry no AI label:
+             each one's Method line says how I worked with the code (IDENTIFY & EXPLAIN,
+             AUGMENT, REVISE, REWRITE). Where I changed AI code, the AI original is
+             commented out directly above my version with a "My change:" note explaining why.
+
+             References:
+- World Resources Institute, Global Power Plant Database v1.3.0 (data source and
+  estimated_generation_note columns): https://datasets.wri.org/dataset/globalpowerplantdatabase
+- Streamlit docs (st.slider, st.multiselect, st.pydeck_chart, st.cache_data): https://docs.streamlit.io
+- Streamlit Community Cloud deployment docs: https://docs.streamlit.io/deploy
+- pandas docs (groupby, pivot_table, isin): https://pandas.pydata.org/docs
+- matplotlib docs (bar, barh, hist): https://matplotlib.org/stable
+- pydeck ScatterplotLayer docs: https://deckgl.readthedocs.io
+- Fraunhofer ISE, Net Public Electricity Generation in Germany in 2018 (Home page caution):
+  https://www.energie.fraunhofer.de/content/dam/energie/en/documents/01_PDF_PR/Dokumente_PR_2019/190102_ise_Stromerzeugung_2018_2_en.pdf
+
+Skill tags (search the file for #[ to find each one):
+  #[DICT_DRIVEN]     IDENTIFY & EXPLAIN  FUEL_COLORS drives every chart, map dot and legend
+  #[INPUT_CHECK]     AUGMENT             column check + try/except added around the AI's load_data()
+  #[REUSE_FUNC]      REWRITE             three repeated st.selectbox lines -> country_picker()
+  #[LOOP_VS_PANDAS]  AUGMENT             loop + dict check added beside the AI's groupby
+  #[MANUAL_CALC]     AUGMENT             loop for min/max/mean added beside pandas
+  #[DEPLOY]          REVISE              AI's data/ path changed so the app runs on Streamlit Cloud
+"""
 
 import streamlit as st
 import pandas as pd
 import matplotlib.pyplot as plt
-import pydeck as pdk   # AI-GENERATED (Claude) - Feature 5: needed for the map
-import math            # AI-GENERATED (Claude) - Feature 5: math.sqrt for dot sizes
+import pydeck as pdk
+import math
 
+# ============================================================
+# #[DEPLOY] - Method: REVISE
+# How I deployed: app.py, power_plants_6_countries.csv, and requirements.txt
+# (streamlit, pandas, matplotlib, pydeck) sit in the root of one GitHub repo, and
+# Streamlit Community Cloud runs app.py from that repo. Cloud installs only what
+# requirements.txt lists, so every third-party import above must be in that file
+# (math is built into Python, so it is not listed).
+# Before: the AI pointed DATA_PATH to a "data/" subfolder.
+# After: DATA_PATH is just the file name, because the CSV sits next to app.py.
+# Why: the repo has no data/ folder, so on Cloud the AI's path raised FileNotFoundError
+# every time. A plain relative path works on my laptop and on Cloud, and the
+# INPUT_CHECK block below shows a readable message if the CSV is ever missing.
+# ============================================================
 # AI original:
 # DATA_PATH = "data/power_plants_6_countries.csv"
-# My change: CSV is saved in the same folder as app.py
+# My change: CSV is saved in the same folder as app.py (the repo root on Streamlit Cloud)
 DATA_PATH = "power_plants_6_countries.csv"
 
 st.set_page_config(page_title="Power Plant Explorer", layout="wide")
 
+
 # ============================================================
-# AI-GENERATED (Claude) - Feature 3 setup: shared constants
-# Moved here from the Energy Mix page so every page uses the same
-# fuel colors and the same definition of "renewable".
+# #[DICT_DRIVEN] - Method: IDENTIFY & EXPLAIN
+# FUEL_COLORS maps each fuel name to one hex color. Every visual looks colors up here
+# instead of hard-coding them: the Energy Mix bars, the Largest Plants bars, the
+# Utilization histogram, the map dots (through hex_to_rgb) and the map legend.
+# So Solar is the same yellow on every page, and changing a color is a one-line edit.
+# .get(fuel, DEFAULT_COLOR) means a fuel missing from the dictionary gets gray
+# instead of crashing with a KeyError.
+# Worked example (map dots): "Solar" -> FUEL_COLORS.get("Solar", DEFAULT_COLOR) -> "#F2B701"
+# -> hex_to_rgb() -> [242, 183, 1], a yellow dot. A fuel that is not a key, e.g. "Petcoke"
+# -> .get() returns DEFAULT_COLOR "#B0B0B0" -> [176, 176, 176], a gray dot, and no KeyError.
+# Checked by hand: F2 = 15*16 + 2 = 242, B7 = 11*16 + 7 = 183, B0 = 11*16 + 0 = 176.
+# STAT_FUNCS and COUNTRY_ZOOM below follow the same pattern: a lookup table
+# replaces a chain of if/elif statements.
 # ============================================================
-# AI original:
-# FUEL_COLORS = {"Solar": "#F2B701", "Wind": "#5DA5DA", "Hydro": "#1F4E79",
-#                "Biomass": "#6B8E23", "Coal": "#4D4D4D", "Gas": "#E07B39",
-#                "Oil": "#8B4513", "Nuclear": "#9467BD", "Waste": "#A0522D",
-#                "Storage": "#17BECF", "Geothermal": "#D62728",
-#                "Wave and Tidal": "#2CA02C"}
-# My change: added Other and Cogeneration — the data has 14 fuels, the AI's dictionary had 12
 FUEL_COLORS = {"Solar": "#F2B701", "Wind": "#5DA5DA", "Hydro": "#1F4E79",
                "Biomass": "#6B8E23", "Coal": "#4D4D4D", "Gas": "#E07B39",
                "Oil": "#8B4513", "Nuclear": "#9467BD", "Waste": "#A0522D",
@@ -42,25 +90,45 @@ FUEL_COLORS = {"Solar": "#F2B701", "Wind": "#5DA5DA", "Hydro": "#1F4E79",
 DEFAULT_COLOR = "#B0B0B0"   # used by .get() for any fuel not in the dictionary
 
 RENEWABLES = ["Solar", "Wind", "Hydro", "Biomass", "Geothermal", "Wave and Tidal"]
-
+FOSSILS = ["Coal", "Gas", "Oil"]
 
 @st.cache_data
 def load_data(path=DATA_PATH):
     df = pd.read_csv(path)
-
-    # keep only the columns the app uses
-    # AI original:
+    # AI original (9 columns):
     # keep = ["country_long", "name", "capacity_mw", "latitude", "longitude",
-    #         "primary_fuel", "owner", "commissioning_year",
-    #         "estimated_generation_gwh_2017"]
-    # My change: dropped owner (61% missing) and commissioning_year (73% missing); no page uses them
+    #         "primary_fuel", "owner", "commissioning_year", "estimated_generation_gwh_2017"]
+    # My change: dropped owner and commissioning_year. They are 61.1% and 72.8% missing
+    # (owner is 0% filled for Brazil), and no page uses them.
     keep = ["country_long", "name", "capacity_mw", "latitude", "longitude",
             "primary_fuel", "estimated_generation_gwh_2017"]
+
+    # #[INPUT_CHECK] part 1 - Method: AUGMENT
+    # Before: the AI used `keep` right away with no check (AI original below).
+    # After: the app first checks that the CSV has every column in `keep`, and raises a
+    # ValueError that names any missing ones.
+    # Why: without the check, a renamed or missing column crashes with a raw KeyError.
+    # Part 2 (below load_data) turns this ValueError into a readable message.
+    # AI original (no check between building `keep` and using it):
+    # df = df[keep].rename(columns={"country_long": "country",
+    #                               "estimated_generation_gwh_2017": "est_gen_gwh_2017"})
+    missing = set(keep) - set(df.columns)
+    if missing:
+        raise ValueError("missing column(s): " + ", ".join(sorted(missing)))
     df = df[keep].rename(columns={"country_long": "country",
                                   "estimated_generation_gwh_2017": "est_gen_gwh_2017"})
 
     # capacity factor = actual output / max possible output (MW * 8,760 hrs / 1,000 = GWh)
     df["capacity_factor"] = df["est_gen_gwh_2017"] / (df["capacity_mw"] * 8.76)
+
+    # AI original:
+    # df["size_class"] = df["capacity_mw"].apply(
+    #     lambda mw: "Large (100+ MW)" if mw >= 100 else "Small (<100 MW)")
+    # My change: "Small" held 10,074 of 11,323 plants, and 5,670 of those are under 10 MW,
+    # so a 1 MW site and a 99 MW plant got the same label. Split it into three classes.
+    df["size_class"] = df["capacity_mw"].apply(
+        lambda mw: "Large (100+ MW)" if mw >= 100
+        else ("Medium (10 to <100 MW)" if mw >= 10 else "Small (<10 MW)"))
     return df
 
 # ============================================================
@@ -149,11 +217,18 @@ def hex_to_rgb(hex_color=DEFAULT_COLOR):
     return [int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)]
 
 
-def plant_radius(mw, scale=0.5, min_px=2):
-    # AI original comment:
-    # # square root so an 8,535 MW dam is ~92x a 1 MW plant's radius, not 8,535x
-    # My change: with scale=0.5 and the 2 px minimum, the largest dam is 46 px vs 2 px (23x)
-    # square root so the biggest plants don't cover the map
+# AI original:
+# def plant_radius(mw, scale=0.5, min_px=2):
+#     # square root so an 8,535 MW dam is ~92x a 1 MW plant's radius, not 8,535x
+#     return max(math.sqrt(mw) * scale, min_px)
+# My change: the layer below caps dots at radius_max_pixels. With scale=0.5 and a 15 px cap,
+# every plant of 900 MW or more (268 plants) drew at the same 15 px, so the map could not
+# tell a 900 MW plant from the 8,535 MW dam. With scale=0.35 and a 35 px cap, the largest
+# plant is 32 px, so the cap never applies and size keeps meaning size.
+# Trade-off: plants under ~33 MW all sit at the 2 px minimum.
+def plant_radius(mw, scale=0.35, min_px=2):
+    # square root so dot AREA grows with MW (radius^2 ~ MW): 100 MW = 3.5 px,
+    # 900 MW = 10.5 px, 8,535 MW = 32.3 px
     return max(math.sqrt(mw) * scale, min_px)
 
 
@@ -161,12 +236,18 @@ def plant_radius(mw, scale=0.5, min_px=2):
 # AI-GENERATED (Claude) - Map fix 2: slider range that fits the selected data
 # ============================================================
 def slider_max(data, country, fuels, round_to=10):
-    # largest plant among the selected fuels in this country, rounded UP
-    # to the next multiple of round_to (e.g. 72.2 -> 80, 1200 -> 1200)
+    # largest plant among the selected fuels in this country, rounded DOWN
+    # to a multiple of round_to (e.g. 72.2 -> 70, 1200 -> 1200), never below round_to
     selected = data[(data["country"] == country) & (data["primary_fuel"].isin(fuels))]
     if selected.empty:
         return round_to                      # no fuels picked: any small range works
-    return math.ceil(selected["capacity_mw"].max() / round_to) * round_to
+    # AI original:
+    # return math.ceil(selected["capacity_mw"].max() / round_to) * round_to
+    # My change: rounding up put the top notch above the largest plant (8,535 MW -> 8,550),
+    # so the slider's maximum always showed "No plants match". Rounding down keeps the
+    # largest plant in range; the floor of one step stops the range collapsing to 0-0.
+    # int() drops the decimals, so for positive numbers it rounds down
+    return max(int(selected["capacity_mw"].max() / round_to) * round_to, round_to)
 
 
 def prepare_map_data(data, country, fuels, min_mw=0):
@@ -201,12 +282,95 @@ def country_summary(data, renewable_fuels=RENEWABLES):
 
 
 # AI original:
+# def renew_fossil_split(mix_pct, renewable_fuels=RENEWABLES, fossil_fuels=["Coal", "Gas", "Oil"]):
+# My change: the default list was typed inside the def line, a second copy of the fuel
+# list that could drift from the rest of the app; it now points to the shared FOSSILS constant
+def renew_fossil_split(mix_pct, renewable_fuels=RENEWABLES, fossil_fuels=FOSSILS):
+    renew = mix_pct[mix_pct.index.isin(renewable_fuels)].sum()
+    fossil = mix_pct[mix_pct.index.isin(fossil_fuels)].sum()
+    return renew, fossil          # two values, unpacked as renew_pct, fossil_pct
+
+
+# My addition: used by the Top 3 callout on the Largest Plants page
+def cf_is_plant_specific(data, country, fuel, tolerance=0.01):
+    # The source model gives many fuels one country-wide capacity factor (e.g. all 780
+    # UK wind plants = 28.8%). Only treat a plant's value as its own if the fuel's
+    # values in that country actually vary, using the same 0.01 rule as the Utilization page.
+    values = data[(data["country"] == country)
+                  & (data["primary_fuel"] == fuel)]["capacity_factor"].dropna()
+    return len(values) > 1 and values.max() - values.min() >= tolerance
+
+
+# My addition: "1 plant" vs "2 plants" for captions whose count can be 1
+def plant_count(n):
+    return f"{n:,} plant" if n == 1 else f"{n:,} plants"
+
+
+# My addition: used by the Home page caution, so the overseas counts come from the data.
+# Each box (lat_min, lat_max, lon_min, lon_max) covers the home territory and nearby
+# islands; any plant outside it is counted as overseas.
+HOME_BOX = {"France": (41.0, 51.5, -5.5, 10.0),          # mainland + Corsica
+            "United Kingdom": (49.5, 61.5, -9.0, 3.0)}   # GB + N. Ireland + offshore wind
+
+
+def count_overseas(data, country):
+    lat_min, lat_max, lon_min, lon_max = HOME_BOX[country]
+    rows = data[data["country"] == country]
+    inside = rows[(rows["latitude"] >= lat_min) & (rows["latitude"] <= lat_max)
+                  & (rows["longitude"] >= lon_min) & (rows["longitude"] <= lon_max)]
+    return len(rows) - len(inside)
+
+
+# My addition: used only by the Utilization caption. Reads the source's 2017 estimate
+# notes separately, so load_data() stays unchanged. Returns two values: solar plants
+# whose estimate ignores plant age, and all solar plants. Returns 0, 0 if the CSV has
+# no notes column.
+
+@st.cache_data
+def solar_age_counts(path=DATA_PATH):
+    raw = pd.read_csv(path)
+    solar = raw[raw["primary_fuel"] == "Solar"]
+    n_no_age = 0
+    try:
+        for index, row in solar.iterrows():
+            if "NO-AGE" in str(row["estimated_generation_note_2017"]):
+                n_no_age = n_no_age + 1
+    except KeyError:
+        return 0, 0                          # no notes column in this CSV
+    return n_no_age, len(solar)
+
+
+# ============================================================
+# #[REUSE_FUNC] - Method: REWRITE
+# Before: the AI wrote the same country dropdown three times (Energy Mix, Utilization,
+# Map); only the label and key changed. Each page keeps its AI original commented out
+# directly above its call to country_picker().
+# After: one function builds the sorted country list and returns the dropdown. `label`
+# has a default, so most pages only pass a key; the Map page overrides the label.
+# Why: the list is built in one place, so it is identical on every page and a change is
+# made once. The key keeps each page's choice separate, so changing the country on one
+# page doesn't change the others.
+# ============================================================
+def country_picker(data, key, label="Choose a country"):
+    countries = sorted(set(data["country"].tolist()))   # same alphabetical list on every page
+    return st.selectbox(label, countries, key=key)   # key keeps each page's choice separate
+
+
+# #[INPUT_CHECK] part 2 - Method: AUGMENT
+# AI original:
 # df = load_data()
-# My change: added error handling so a missing CSV shows a clear message instead of a crash
+# My change: added error handling so a bad CSV shows one clear message per problem
+# (missing, empty, wrong columns) instead of a red traceback, then stops the app.
 try:
     df = load_data()
 except FileNotFoundError:
     st.error(f"Could not find {DATA_PATH}. Make sure the CSV is in the same folder as app.py.")
+    st.stop()
+except pd.errors.EmptyDataError:
+    st.error(f"{DATA_PATH} is empty. Download the dataset again.")
+    st.stop()
+except ValueError as err:
+    st.error(f"{DATA_PATH} is not in the expected format ({err}).")
     st.stop()
 
 # ---------------- sidebar navigation ----------------
@@ -246,11 +410,61 @@ if page == "Home":
                  "total_gw": "Total capacity (GW)", "renew_pct": "Renewable share (%)"})
     shown["Total capacity (GW)"] = shown["Total capacity (GW)"].round(1)
     shown["Renewable share (%)"] = shown["Renewable share (%)"].round(1)
+
+    # AI original:
+    # low_carbon = country_summary(df, renewable_fuels=RENEWABLES + ["Nuclear"])
+    # shown["Low-carbon share (%)"] = shown["Country"].map(low_carbon["renew_pct"]).round(1)
+    # My change: France jumps from 31.2% to 88.3%, but the table never says why.
+    # I kept the second call and added a "Nuclear (pts)" column = low-carbon minus renewable,
+    # so the 57.1-point nuclear gap is visible instead of hidden in a subtraction.
+    # (subtract the unrounded values, then round once, or India shows 2.7 instead of 2.8)
+    low_carbon = country_summary(df, renewable_fuels=RENEWABLES + ["Nuclear"])
+    low_carbon_pct = shown["Country"].map(low_carbon["renew_pct"])
+    renew_pct_raw = shown["Country"].map(summary["renew_pct"])
+    shown["Low-carbon share (%)"] = low_carbon_pct.round(1)
+    shown["Nuclear (pts)"] = (low_carbon_pct - renew_pct_raw).round(1)
+
     st.dataframe(shown, hide_index=True)
     st.caption("Sorted by renewable share of installed capacity. Renewable = Solar, Wind, "
-               "Hydro, Biomass, Geothermal, Wave and Tidal.")
+               "Hydro, Biomass, Geothermal, Wave and Tidal. Low-carbon = renewable + Nuclear.")
+
+    # AI original:
+    # st.subheader("Capacity by fuel (GW)")
+    # pivot = pd.pivot_table(df, values="capacity_mw", index="country", columns="primary_fuel",
+    #                        aggfunc="sum", fill_value=0) / 1000
+    # st.dataframe(pivot.round(1))
+    # My change: a fuel-by-country pivot repeated what the Energy Mix page already shows.
+    # I pivoted on my new three-level size_class instead (see load_data), which answers the
+    # "how big are the assets" part of the central question. I also (1) put the columns in
+    # size order, since pivot_table sorts them alphabetically, (2) added a "Large share (%)"
+    # column so countries can be compared on one number, and (3) sorted by that share.
+    st.subheader("How much capacity sits in large plants?")
+    size_pivot = pd.pivot_table(df, values="capacity_mw", index="country",
+                                columns="size_class", aggfunc="sum", fill_value=0) / 1000
+    # columns in size order (pivot_table sorts them alphabetically: Large, Medium, Small)
+    size_pivot = size_pivot[["Large (100+ MW)", "Medium (10 to <100 MW)", "Small (<10 MW)"]]
+    size_pivot["Large share (%)"] = (size_pivot["Large (100+ MW)"]
+                                     / (size_pivot["Large (100+ MW)"]
+                                        + size_pivot["Medium (10 to <100 MW)"]
+                                        + size_pivot["Small (<10 MW)"])
+                                     * 100)
+    size_pivot = size_pivot.sort_values("Large share (%)", ascending=False).round(1)
+    st.dataframe(size_pivot)
+    n_large = (df["size_class"] == "Large (100+ MW)").sum()
+    st.caption(f"Capacity in GW. A high large share means capacity is concentrated in a few "
+               f"big assets: {n_large:,} of the {len(df):,} plants are 100 MW or more.")
 
     st.subheader("Read this first")
+    # My change: these numbers were typed in; now they come from the data
+    n_fr_overseas = count_overseas(df, "France")
+    n_uk_overseas = count_overseas(df, "United Kingdom")
+    de_wind_mw = 0
+    de_solar_mw = 0
+    for index, row in df[df["country"] == "Germany"].iterrows():
+        if row["primary_fuel"] == "Wind":
+            de_wind_mw = de_wind_mw + row["capacity_mw"]
+        elif row["primary_fuel"] == "Solar":
+            de_solar_mw = de_solar_mw + row["capacity_mw"]
     st.markdown(
         "- **Capacity is not output.** MW is the most a plant *can* produce, not what it "
         "actually produces. A 100 MW solar farm produces far less in a year than a 100 MW "
@@ -262,10 +476,10 @@ if page == "Home":
         "looks low even though its grid is mostly nuclear.\n"
         "- **Some fuels have no generation estimates:** Biomass, Storage, Cogeneration, "
         "Geothermal, and Wave and Tidal are left out of the Utilization page.\n"
-        "- **Overseas plants are included:** France has 67 plants outside mainland Europe "
-        "(e.g., Guadeloupe, Martinique, Réunion, French Guiana) and the UK has 1 (Cayman Islands).\n"
-        "- **Coverage of small renewables is incomplete.** This dataset lists about 5 GW of "
-        "wind and 7 GW of solar for Germany, while Fraunhofer ISE reports about 59 GW of wind "
+        f"- **Overseas plants are included:** France has {plant_count(n_fr_overseas)} outside mainland Europe "
+        f"(e.g., Guadeloupe, Martinique, Réunion, French Guiana) and the UK has {n_uk_overseas:,} (Cayman Islands).\n"
+        f"- **Coverage of small renewables is incomplete.** This dataset lists {de_wind_mw / 1000:.1f} GW of "
+        f"wind and {de_solar_mw / 1000:.1f} GW of solar for Germany, while Fraunhofer ISE reports about 59 GW of wind "
         "and 45.5 GW of solar installed by late 2018. Germany's low renewable share here "
         "reflects missing data, not Germany's real grid. Other countries may be undercounted too.")
 
@@ -277,12 +491,19 @@ elif page == "Energy Mix":
     # ============================================================
     st.header("Energy Mix: Where Does Each Country's Capacity Come From?")
 
-    country = st.selectbox("Choose a country", sorted(df["country"].unique()))
+    # #[REUSE_FUNC] call site 1 (see country_picker)
     # AI original:
-    # min_mw = st.slider("Only count plants at least this big (MW)", 0, 500, 0, step=10)
-    # My first fix (5000) still left the warning unreachable for Brazil, Canada, and France
-    # My change: 9000 is above Brazil's largest plant (8,535 MW), so every country can reach it
-    min_mw = st.slider("Only count plants at least this big (MW)", 0, 9000, 0, step=50)
+    # country = st.selectbox("Choose a country", sorted(df["country"].unique()), key="mix_country")
+    country = country_picker(df, key="mix_country")
+
+    # AI original:
+    # min_mw = st.slider("Only count plants at least this big (MW)", 0, 9000, 0, step=50)
+    # My change: same fix as the Map page. A fixed 0-9,000 range meant most of the slider
+    # showed nothing (UK's largest plant is far below 9,000 MW). slider_max() stops it at
+    # this country's largest plant, rounded down to a multiple of 50 to match the step.
+    all_fuels_here = df[df["country"] == country]["primary_fuel"].unique()
+    top_mw = slider_max(df, country, all_fuels_here, round_to=50)
+    min_mw = st.slider("Only count plants at least this big (MW)", 0, top_mw, 0, step=50)
     subset = df[(df["country"] == country) & (df["capacity_mw"] >= min_mw)]
 
     if subset.empty:
@@ -293,9 +514,13 @@ elif page == "Energy Mix":
         mix_pct = mix / mix.sum() * 100
 
         # renewable vs fossil split
-        fossil = ["Coal", "Gas", "Oil"]
-        renew_pct = mix_pct[mix_pct.index.isin(RENEWABLES)].sum()
-        fossil_pct = mix_pct[mix_pct.index.isin(fossil)].sum()
+        # AI original:
+        # fossil = ["Coal", "Gas", "Oil"]
+        # renew_pct = mix_pct[mix_pct.index.isin(RENEWABLES)].sum()
+        # fossil_pct = mix_pct[mix_pct.index.isin(fossil)].sum()
+        # My change: the same math now comes from renew_fossil_split(), which uses the
+        # shared RENEWABLES and FOSSILS lists, so the fuel lists are defined only once
+        renew_pct, fossil_pct = renew_fossil_split(mix_pct)
 
         c1, c2, c3 = st.columns(3)
         c1.metric("Total capacity", f"{mix.sum():,.0f} MW")
@@ -317,8 +542,60 @@ elif page == "Energy Mix":
 
         st.caption("Capacity is the maximum a plant *can* produce, not what it actually "
                    "produces. Nuclear is low-carbon but not renewable, so it is in neither "
-                   "share. Waste, Storage, and Other are also excluded from both.")
-        st.caption(f"Shares cover only the {len(subset):,} plants in {country} of at least {min_mw:,} MW.")
+                   "share. Waste, Storage, Cogeneration, and Other are also excluded "
+                   "from both, so the two shares can add up to less than 100%.")
+        # My change: plant_count() so one plant reads "1 plant", not "1 plants"
+        st.caption(f"Shares cover only the {plant_count(len(subset))} in {country} of at least {min_mw:,} MW.")
+
+        # ============================================================
+        # #[LOOP_VS_PANDAS] - Method: AUGMENT (my code, not AI-generated)
+        # Question: how many MW of each fuel does this country have?
+        # Before: the AI answered it with one pandas groupby (AI original below; it is
+        # still used above for the chart).
+        # After: I added a loop + dictionary that keeps one running total per fuel, and an
+        # expander that compares both answers and says whether they match.
+        # Why: the loop shows what groupby does step by step; pandas does the same in one
+        # line and is faster on large data. The check proves both give the same totals for
+        # whatever country and size are selected.
+        # ============================================================
+        # AI original (kept live above as `mix`; my loop is added beside it):
+        # mix = subset.groupby("primary_fuel")["capacity_mw"].sum().sort_values(ascending=False)
+
+        loop_mw = {}                                         # fuel -> total MW
+        for index, row in subset.iterrows():
+            fuel = row["primary_fuel"]
+            if fuel in loop_mw:
+                loop_mw[fuel] = loop_mw[fuel] + row["capacity_mw"]   # add to running total
+            else:
+                loop_mw[fuel] = row["capacity_mw"]                   # first plant of this fuel
+
+        # compare the two answers fuel by fuel, in parallel lists (largest fuel first,
+        # because `mix` is already sorted)
+        fuel_names = []
+        loop_totals = []
+        pandas_totals = []
+        differences = []
+        both_match = len(loop_mw) == len(mix)               # same number of fuels?
+        for fuel in mix.index:
+            gap = abs(loop_mw.get(fuel, 0) - mix[fuel])
+            fuel_names.append(fuel)
+            loop_totals.append(round(loop_mw.get(fuel, 0), 3))
+            pandas_totals.append(round(mix[fuel], 3))
+            differences.append(round(gap, 3))
+            # adding in a different order can leave tiny float gaps, so allow 0.001 MW
+            if gap >= 0.001:
+                both_match = False
+        compare = pd.DataFrame({"Fuel": fuel_names, "Loop + dict (MW)": loop_totals,
+                                "Pandas groupby (MW)": pandas_totals,
+                                "Difference (MW)": differences})
+
+        with st.expander("Check: loop + dictionary vs pandas"):
+            st.dataframe(compare, hide_index=True)
+            if both_match:
+                which = "the only fuel" if len(mix) == 1 else f"all {len(mix)} fuels"
+                st.success(f"Both methods give the same total for {which}.")
+            else:
+                st.error("The loop and pandas totals don't match.")
 
 elif page == "Largest Plants":
     # ============================================================
@@ -338,28 +615,63 @@ elif page == "Largest Plants":
     fuels = st.multiselect("Fuels to include", all_fuels, default=["Solar", "Wind"])
     top_n = st.slider("How many plants to show", 5, 25, 10)
 
+    # My change: get_top_plants() moved above the if, so an empty result gets its own
+    # message (e.g. Geothermal with only countries that have none) instead of an empty chart
+    top = get_top_plants(df, countries, fuels, n=top_n)
     if not countries or not fuels:
         st.info("Pick at least one country and at least one fuel to see the largest plants.")
+    elif len(top) == 0:
+        st.warning("None of the selected countries have plants of the selected fuels. "
+                   "Try adding countries or fuels.")
     else:
-        top = get_top_plants(df, countries, fuels, n=top_n)
-
-        st.subheader(f"Top {len(top)} plants by installed capacity")
+        # My change: plant_count() so one plant reads "Top 1 plant", not "Top 1 plants"
+        st.subheader(f"Top {plant_count(len(top))} by installed capacity")
         table = top[["name", "country", "primary_fuel", "capacity_mw"]].rename(
             columns={"name": "Plant", "country": "Country",
                      "primary_fuel": "Fuel", "capacity_mw": "Capacity (MW)"})
         table["Capacity (MW)"] = table["Capacity (MW)"].round(1)   # display only; chart uses full values
         st.dataframe(table, hide_index=True)
 
-        fig = plot_top_plants(top, title=f"Top {len(top)} Plants by Capacity")
+        # ============================================================
+        # AI original:
+        # st.markdown("**Top 3 at a glance**")
+        # for i, row in top.head(3).iterrows():
+        #     st.write(f"#{i + 1} {row['name']} ({row['country']}, {row['primary_fuel']}): "
+        #              f"{row['capacity_mw']:,.0f} MW")
+        # My change: the callouts only repeated the table's first 3 rows. I added each plant's
+        # capacity factor (same 0% = "no estimate" rule as the map) so the callouts show that
+        # big is not the same as productive.
+        # Second change: my first version compared Walney 3 (28.8%) with Kamuthi (21.5%), but
+        # all 780 UK wind plants share that 28.8%. It is the model's country-wide average, not
+        # Walney's own output. Now a value is only called the plant's own when that fuel's
+        # values vary within the country (cf_is_plant_specific); otherwise it is labeled.
+        st.markdown("**Top 3 at a glance**")
+        for i, row in top.head(3).iterrows():
+            cf = row["capacity_factor"]
+            if pd.isna(cf) or cf == 0:
+                cf_text = "no output estimate"
+            elif cf_is_plant_specific(df, row["country"], row["primary_fuel"]):
+                cf_text = f"{cf:.1%} estimated capacity factor"
+            else:
+                cf_text = (f"{cf:.1%} capacity factor (a country-wide average for "
+                           f"{row['country']} {row['primary_fuel'].lower()}, not this plant's own)")
+            st.write(f"#{i + 1} {row['name']} ({row['country']}, {row['primary_fuel']}): "
+                     f"{row['capacity_mw']:,.0f} MW, {cf_text}")
+
+        fig = plot_top_plants(top, title=f"Top {plant_count(len(top)).title()} by Capacity")
         st.pyplot(fig)
 
         if len(top) < top_n:
-            st.caption(f"Only {len(top)} plants match your filters, fewer than the "
+            verb = "matches" if len(top) == 1 else "match"
+            st.caption(f"Only {plant_count(len(top))} {verb} your filters, fewer than the "
                        f"{top_n} you asked for.")
         st.caption("Ranked by installed capacity (MW), the most a plant can produce at "
                    "once. A large plant is not necessarily the most productive: see the "
                    "Utilization page.")
-        st.caption("Hydro is left out by default because large dams (up to 8,535 MW) would take every spot. Add it to compare.")
+        # My change: the largest dam's size comes from the data instead of being typed in
+        max_hydro = df[df["primary_fuel"] == "Hydro"]["capacity_mw"].max()
+        st.caption(f"Hydro is left out by default because large dams (up to {max_hydro:,.0f} MW) "
+                   "would take every spot. Add it to compare.")
 
 
 elif page == "Utilization":
@@ -372,7 +684,10 @@ elif page == "Utilization":
     st.write("Capacity factor = energy a plant actually produced in a year ÷ what it "
              "would produce running at full power all year. 100% means never off.")
 
-    country = st.selectbox("Choose a country", sorted(df["country"].unique()), key="util_country")
+    # #[REUSE_FUNC] call site 2 (see country_picker)
+    # AI original:
+    # country = st.selectbox("Choose a country", sorted(df["country"].unique()), key="util_country")
+    country = country_picker(df, key="util_country")
     stat = st.radio("Statistic", list(STAT_FUNCS.keys()), horizontal=True)
 
     table = fuel_cf_table(df, country, stat=stat)
@@ -424,10 +739,58 @@ elif page == "Utilization":
         st.caption(f"{len(values)} plants. Median {values.median():.1%}, "
                    f"range {values.min():.1%} to {values.max():.1%}.")
 
+        # ============================================================
+        # #[MANUAL_CALC] - Method: AUGMENT (my code, not AI-generated)
+        # Before: the AI's page only used pandas .median(), .min() and .max() (AI original
+        # below; it is still used above for the caption).
+        # After: my own loop finds the lowest, highest, and average capacity factor: start
+        # min and max at the first plant, update them when a plant beats them, and keep a
+        # running sum for the average. The expander compares each result to pandas .min(),
+        # .max(), .mean() and says whether all three match.
+        # Why: it shows how these statistics are calculated without library functions,
+        # and proves my loop gives the same answers as pandas.
+        # ============================================================
+        # AI original (kept live above; my loop is added beside it):
+        # st.caption(f"{len(values)} plants. Median {values.median():.1%}, "
+        #            f"range {values.min():.1%} to {values.max():.1%}.")
+
+        low = values.iloc[0]                 # start min and max at the first plant
+        high = values.iloc[0]
+        total = 0.0
+        for cf in values:
+            if cf < low:
+                low = cf                     # new lowest so far
+            if cf > high:
+                high = cf                    # new highest so far
+            total = total + cf               # running sum for the average
+        avg = total / len(values)
+
+        loop_results = [low * 100, high * 100, avg * 100]
+        pandas_results = [values.min() * 100, values.max() * 100, values.mean() * 100]
+        matches = []
+        for i in range(len(loop_results)):
+            matches.append(abs(loop_results[i] - pandas_results[i]) < 0.000001)
+        manual = pd.DataFrame({"Statistic": ["Minimum", "Maximum", "Average"],
+                               "My loop (%)": [round(x, 2) for x in loop_results],
+                               "Pandas (%)": [round(x, 2) for x in pandas_results],
+                               "Match": matches})
+        with st.expander("Check: my loop vs pandas .min(), .max(), .mean()"):
+            st.dataframe(manual, hide_index=True)
+            if False not in matches:
+                st.success("My loop and pandas give the same minimum, maximum, and average.")
+            else:
+                st.error("My loop and pandas results don't match.")
+
+    # My change: the solar counts (3,733 of 3,740) were typed in; now they come from the
+    # source's estimate notes, and the sentence is skipped if the CSV lacks that column
+    n_no_age, n_solar = solar_age_counts()
+    age_note = ""
+    if n_no_age > 0:
+        age_note = (f" {n_no_age:,} of {n_solar:,} solar estimates do not account "
+                    "for plant age.")
     st.caption("Caution: generation values are 2017 *estimates* from a model, not measured "
                "output. For most fuels in most countries the model gives every plant the same "
-               "country-wide average, so Median, Average, and Max match. Almost all solar "
-               "estimates (3,733 of 3,740 plants) do not account for plant age.")
+               "country-wide average, so Median, Average, and Max match." + age_note)
 
 elif page == "Map":
     # ============================================================
@@ -437,7 +800,10 @@ elif page == "Map":
     # ============================================================
     st.header("Map: Where Are the Plants, and How Big Are They?")
 
-    country = st.selectbox("Choose a country", sorted(df["country"].unique()), key="map_country")
+    # #[REUSE_FUNC] call site 3 (see country_picker)
+    # AI original:
+    # country = st.selectbox("Country to map", sorted(df["country"].unique()), key="map_country")
+    country = country_picker(df, key="map_country", label="Country to map")
     country_fuels = sorted(df[df["country"] == country]["primary_fuel"].unique())
     default_fuels = [f for f in ["Solar", "Wind"] if f in country_fuels]
     fuels = st.multiselect("Fuels to show", country_fuels, default=default_fuels, key="map_fuels")
@@ -482,13 +848,15 @@ elif page == "Map":
             # read it and fell back to "common" units, where 1 unit = 2^zoom pixels
             # (about 7x at zoom 2.8, 32x at zoom 5). The extra quotes ('pixels') tell
             # pydeck this is plain text, so it sends the word pixels unchanged. The
-            # min/max limits keep every dot between 2 and 15 px in radius, whatever happens.
+            # min/max limits keep every dot between 2 and 35 px in radius, whatever happens.
             # ============================================================
+            # My change: radius_max_pixels 15 -> 35 to go with the new plant_radius scale,
+            # so the cap is only a safety limit and never flattens the largest plants.
             layer = pdk.Layer("ScatterplotLayer", data=points,
                               get_position=["longitude", "latitude"],
                               get_fill_color="color", get_radius="radius",
                               radius_units="'pixels'", radius_min_pixels=2,
-                              radius_max_pixels=15, opacity=0.7,
+                              radius_max_pixels=35, opacity=0.7,
                               stroked=True, get_line_color=[255, 255, 255],
                               line_width_min_pixels=0.5, pickable=True)
 
@@ -505,6 +873,7 @@ elif page == "Map":
                       f'{f} ({counts.get(f, 0):,})' for f in fuels]
             st.markdown("&nbsp;&nbsp;&nbsp;".join(legend), unsafe_allow_html=True)
 
-            st.caption(f"Showing {len(points):,} plants. Dots are placed at plant locations "
+            # My change: plant_count() so one plant reads "1 plant", not "1 plants"
+            st.caption(f"Showing {plant_count(len(points))}. Dots are placed at plant locations "
                        "from the source data and sized by installed capacity (MW), not by "
                        "actual output. Hover over a dot for details.")

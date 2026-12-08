@@ -1,0 +1,3 @@
+id,demand,order-cost,holding-cost
+P1,100,10, 2
+P2,200,15,2

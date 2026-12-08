@@ -48,7 +48,7 @@ import math
 
 # ============================================================
 # #[DEPLOY] - Method: REVISE
-# How I deployed: app.py, power_plants_6_countries.csv, and requirements.txt
+# How I deployed: power_app.py, power_plants_6_countries.csv, and requirements.txt
 # (streamlit, pandas, matplotlib, pydeck) sit in the root of one GitHub repo, and
 # Streamlit Community Cloud runs app.py from that repo. Cloud installs only what
 # requirements.txt lists, so every third-party import above must be in that file

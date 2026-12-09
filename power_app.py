@@ -47,7 +47,7 @@ import pydeck as pdk
 import math
 
 # ============================================================
-# #[DEPLOY] - Method: REVISE
+#[DEPLOY] - Method: REVISE
 # How I deployed: power_app.py, power_plants_6_countries.csv, and requirements.txt
 # (streamlit, pandas, matplotlib, pydeck) sit in the root of one GitHub repo, and
 # Streamlit Community Cloud runs power_app.py from that repo. Cloud installs only what
@@ -68,7 +68,7 @@ st.set_page_config(page_title="Power Plant Explorer", layout="wide")
 
 
 # ============================================================
-# #[DICT_DRIVEN] - Method: IDENTIFY & EXPLAIN
+#[DICT_DRIVEN] - Method: IDENTIFY & EXPLAIN
 # FUEL_COLORS maps each fuel name to one hex color. Every visual looks colors up here
 # instead of hard-coding them: the Energy Mix bars, the Largest Plants bars, the
 # Utilization histogram, the map dots (through hex_to_rgb) and the map legend.
@@ -103,7 +103,7 @@ def load_data(path=DATA_PATH):
     keep = ["country_long", "name", "capacity_mw", "latitude", "longitude",
             "primary_fuel", "estimated_generation_gwh_2017"]
 
-    # #[INPUT_CHECK] part 1 - Method: AUGMENT
+    #[INPUT_CHECK] part 1 - Method: AUGMENT
     # Before: the AI used `keep` right away with no check (AI original below).
     # After: the app first checks that the CSV has every column in `keep`, and raises a
     # ValueError that names any missing ones.
@@ -341,7 +341,7 @@ def solar_age_counts(path=DATA_PATH):
 
 
 # ============================================================
-# #[REUSE_FUNC] - Method: REWRITE
+#[REUSE_FUNC] - Method: REWRITE
 # Before: the AI wrote the same country dropdown three times (Energy Mix, Utilization,
 # Map); only the label and key changed. Each page keeps its AI original commented out
 # directly above its call to country_picker().
@@ -356,7 +356,7 @@ def country_picker(data, key, label="Choose a country"):
     return st.selectbox(label, countries, key=key)   # key keeps each page's choice separate
 
 
-# #[INPUT_CHECK] part 2 - Method: AUGMENT
+#[INPUT_CHECK] part 2 - Method: AUGMENT
 # AI original:
 # df = load_data()
 # My change: added error handling so a bad CSV shows one clear message per problem
@@ -462,7 +462,7 @@ if page == "Home":
     #     "- **Overseas plants are included:** France has 67 plants outside mainland Europe "
     #     "(e.g., Guadeloupe, Martinique, Réunion, French Guiana) and the UK has 1 (Cayman Islands).\n"
     #     "- **Coverage of small renewables is incomplete.** This dataset lists 5.1 GW of "
-    #     "wind and 6.8 GW of solar for Germany, while Fraunhofer ISE reports about 59 GW of wind "
+    #     "wind and 6.8 GW of solar for Germany, ..."
     # My change: these numbers (67, 1, 5.1, 6.8) were typed in; now count_overseas() and a
     # loop over Germany's plants compute them, so the caution always matches the CSV.
     n_fr_overseas = count_overseas(df, "France")
@@ -559,7 +559,7 @@ elif page == "Energy Mix":
         # My change: plant_count() so one plant reads "1 plant", not "1 plants"
         st.caption(f"Shares cover only the {plant_count(len(subset))} in {country} of at least {min_mw:,} MW.")
         # ============================================================
-        # #[LOOP_VS_PANDAS] - Method: AUGMENT (my code, not AI-generated)
+        #[LOOP_VS_PANDAS] - Method: AUGMENT (my code, not AI-generated)
         # Question: how many MW of each fuel does this country have?
         # Before: the AI answered it with one pandas groupby (AI original below; it is
         # still used above for the chart).
@@ -765,7 +765,7 @@ elif page == "Utilization":
                    f"range {values.min():.1%} to {values.max():.1%}.")
 
         # ============================================================
-        # #[MANUAL_CALC] - Method: AUGMENT (my code, not AI-generated)
+        #[MANUAL_CALC] - Method: AUGMENT (my code, not AI-generated)
         # Before: the AI's page only used pandas .median(), .min() and .max() (AI original
         # below; it is still used above for the caption).
         # After: my own loop finds the lowest, highest, and average capacity factor: start
